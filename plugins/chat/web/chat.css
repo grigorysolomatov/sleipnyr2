@@ -220,6 +220,9 @@ body:has(.c-shell:not(.thread-open) .c-strip:not([hidden])) { --bar-line: var(--
 @keyframes c-step-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes c-step-out { from { opacity: 1; } to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .c-step-in, .c-step-out { animation: none; } }
+/* no connection: the status is unknown, so nothing spins */
+.c-offline { color: var(--text-muted); }
+.c-heard { font-variant-numeric: tabular-nums; }
 .c-el { color: var(--text-muted); font-variant-numeric: tabular-nums; }
 /* Sleipnyr 1.0 ring: faint full circle, one bright arc on top. */
 .c-spin {

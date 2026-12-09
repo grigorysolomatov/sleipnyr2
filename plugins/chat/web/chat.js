@@ -58,6 +58,10 @@ const elapsed = t => {
   return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`;
 };
 setInterval(() => { for (const e of document.querySelectorAll(".c-el")) e.textContent = elapsed(e.dataset.t); }, 1000);
+// While the connection is down the status is unknown: no spinner, say so and when the server was last heard.
+let net = null; // ctx.net, set in mount
+const offlineText = () => { const heardAt = net.heard(); return h("span", { class: "c-off-t" }, "No connection · status unknown · last heard ", h("span", { class: "c-heard", "data-t": String(heardAt) }, elapsed(heardAt)), " ago"); };
+setInterval(() => { for (const e of document.querySelectorAll(".c-heard")) e.textContent = elapsed(e.dataset.t); }, 1000);
 
 // Chrome's recorded WebM has no duration header, so the player shows
 // Infinity and the slider jumps. Seek far past the end once: the browser
@@ -114,6 +118,7 @@ function fadeNew(box, f) {
 }
 
 export async function mount(root, ctx) {
+  net = ctx.net || null;
   // lost conversations (each part behind an app.features switch, default on)
   const feat = name => (ctx.feature ? ctx.feature(name) : true);
   const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -536,7 +541,9 @@ export async function mount(root, ctx) {
     }
     if (opts.length && d.status === "done") el.append(optionsEl(m, opts));
     const working = ["queued", "working", "transcribing"].includes(d.status);
-    if (working) {
+    if (working && ctx.net?.down()) {
+      el.append(h("p", { class: "c-working c-offline", role: "status" }, offlineText()));
+    } else if (working) {
       const what = d.status === "transcribing" ? "transcribing…" : live?.progress || (d.status === "queued" ? "waiting…" : "working…");
       el.append(h("p", { class: "c-working", role: "status" }, h("span", { class: "c-spin", "aria-hidden": "true" }), stepEl(m.id, what), h("span", { class: "c-el", "data-t": m.created }, elapsed(m.created)),
         d.replyStopped ? null : h("button", { class: "c-btn c-ic c-stop", type: "button", "data-tip": `Stop ${agentName}`, "aria-label": `Stop ${agentName}`, onclick: () => stopTurn(d.thread, m.id) }, svg(STOP))));
@@ -720,6 +727,13 @@ export async function mount(root, ctx) {
     if (st.listFailed) loadThreads().then(() => { st.listFailed = false; }, () => {});
   }
   setInterval(recheck, 15000);
+  // connection lost / back: busy lines switch to "No connection" at once; back, re-read what they said
+  ctx.net?.onChange(down => {
+    for (const m of st.msgs.values()) if (m.data.role === "agent" ? ["queued", "working"].includes(m.data.status) : m.data.status === "transcribing") redrawMessage(m.id);
+    drawStripLine();
+    if (strip.classList.contains("open")) try { drawStripLog(); } catch (e) { console.error(e); }
+    if (!down) recheck();
+  });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") recheck(); });
   ctx.on("chat", ev => {
     if (st.hist && ev.thread === st.hist.id && ev.progress !== undefined) {
@@ -885,16 +899,18 @@ export async function mount(root, ctx) {
     const { user, reply } = st.histLast || {};
     const d = reply?.data || {}, hearing = user?.data.status === "transcribing";
     const busy = (!!reply && (["queued", "working"].includes(d.status) || hearing)) || busyIn(st.histMsgs);
+    const off = busy && ctx.net?.down();
     const text = !reply ? ""
+      : off ? ""
       : busy ? (hearing ? "transcribing…" : st.histLive.get(reply.id)?.progress || (d.status === "queued" ? "waiting…" : "working…"))
       : d.status === "error" ? `! ${d.error || "failed"}` : d.text || (d.actions?.length ? "done" : d.status === "stopped" ? "stopped" : "");
     strip.classList.toggle("busy", busy);
     stripStop.hidden = !busy;
     stripLine.classList.toggle("quiet", !reply);
     stripLine.replaceChildren(...[
-      busy ? h("span", { class: "c-spin", "aria-hidden": "true" }) : null,
-      busy ? h("span", { class: "c-el", "data-t": reply.created || user?.created || Date.now() }, elapsed(reply.created || user?.created || Date.now())) : null,
-      h("span", { class: "c-strip-t" }, short(text, 300))].filter(Boolean));
+      busy && !off ? h("span", { class: "c-spin", "aria-hidden": "true" }) : null,
+      busy && !off ? h("span", { class: "c-el", "data-t": reply.created || user?.created || Date.now() }, elapsed(reply.created || user?.created || Date.now())) : null,
+      off ? h("span", { class: "c-strip-t c-offline" }, offlineText()) : h("span", { class: "c-strip-t" }, short(text, 300))].filter(Boolean));
   }
 
   // open: every message of the pinned thread, drawn as in a thread (no ids: the open thread owns those)

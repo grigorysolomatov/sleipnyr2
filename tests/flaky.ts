@@ -75,6 +75,27 @@ try {
   check(await onServer("flaky: offline send") === 1, "offline send: exactly one copy on the server");
   check(await until(() => p.eval<boolean>(`!document.querySelector(".k-net:not([hidden])")`), 60000), "offline note gone once back");
 
+  // 3b. honest status: while a reply waits/works and the connection drops, the status line
+  // stops spinning and says "No connection"; back online it is re-read and the spinner returns
+  const wk = await api("/k/items", { type: "message", data: { thread: tid, role: "agent", status: "working", text: "" } });
+  await api("/k/links", { src: wk.id, rel: "in", dst: tid });
+  await p.goto(`${url}/i/${tid}`); await Bun.sleep(1500); // fresh load with the working reply on screen
+  const spinning = () => p.eval<boolean>(`!!document.querySelector(".c-log .c-working:not(.c-offline) .c-spin")`);
+  check(await until(spinning, 8000), "status: a waiting reply shows the spinner while online");
+  await p.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  mode = "fail"; match = /./;
+  check(await until(() => p.eval<boolean>(`!!document.querySelector(".k-net:not([hidden])")`), 5000), "status: offline pill within 5 s");
+  check(await until(() => p.eval<boolean>(`!!document.querySelector(".c-log .c-working.c-offline") && !document.querySelector(".c-log .c-working .c-spin")`), 2000), "status: offline -> 'No connection', no spinner");
+  const offTxt = await p.eval<string>(`document.querySelector(".c-log .c-offline")?.textContent || ""`);
+  check(/No connection · status unknown · last heard .* ago/.test(offTxt), `status: text says what is known (${offTxt})`);
+  mode = "";
+  await p.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  check(await until(() => p.eval<boolean>(`!document.querySelector(".c-log .c-offline")`), 20000), "status: back online -> 'No connection' gone");
+  check(await until(spinning, 20000), "status: back online -> spinner restored (reply still waiting)");
+  check(await until(() => p.eval<boolean>(`!document.querySelector(".k-net:not([hidden])") || document.querySelector(".k-net")?.textContent === "Reconnected"`), 5000), "status: pill gone or 'Reconnected'");
+  // long working with a live connection: the elapsed time is on the line
+  check(await p.eval<boolean>(`!!document.querySelector(".c-log .c-working .c-el")`), "status: elapsed time shown on a working line");
+
   // 4. high latency + every server message is on screen once, in order
   await p.send("Network.emulateNetworkConditions", { offline: false, latency: 1500, downloadThroughput: 20000, uploadThroughput: 20000 });
   await type("flaky: slow send");

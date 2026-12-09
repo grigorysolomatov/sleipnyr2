@@ -92,21 +92,41 @@ const upload = file => api(`/k/files?name=${encodeURIComponent(file.name || "fil
 // While the connection is down a small calm note says so (bottom left, above
 // the bar): what the view shows may be out of date until it is back. It waits
 // 3 s, so a blip never flashes it; the event stream coming back hides it.
-let netEl = null, netTimer = 0;
-function netDown() {
-  if (parentShell || netTimer || (netEl && !netEl.hidden)) return;
-  netTimer = setTimeout(() => {
-    netTimer = 0;
-    if (!netEl) {
-      netEl = Object.assign(document.createElement("div"), { className: "k-net", textContent: "Offline · reconnecting…",
-        title: "The connection dropped: this view may be out of date. It catches up by itself." });
-      netEl.setAttribute("role", "status");
-      document.body.append(netEl);
-    }
-    netEl.hidden = false;
-  }, 3000);
+let netEl = null, netTimer = 0, isDown = false, shownDown = false;
+const netHooks = new Set();
+// the shared connection state: chat shows "No connection" instead of a spinner
+// while it is down (ctx.net); <html class="k-offline"> mirrors it for CSS
+function setNet(d) {
+  if (d === isDown) return;
+  isDown = d;
+  document.documentElement.classList.toggle("k-offline", d);
+  netHooks.forEach(f => { try { f(d); } catch (e) { console.error(e); } });
 }
-function netUp() { clearTimeout(netTimer); netTimer = 0; if (netEl) netEl.hidden = true; }
+function showNote(text, ms) {
+  if (!netEl) {
+    netEl = Object.assign(document.createElement("div"), { className: "k-net",
+      title: "The connection dropped: this view may be out of date. It catches up by itself." });
+    netEl.setAttribute("role", "status");
+    document.body.append(netEl);
+  }
+  netEl.textContent = text; netEl.hidden = false;
+  clearTimeout(netEl._t); netEl._t = 0;
+  if (ms) netEl._t = setTimeout(() => { netEl._t = 0; netEl.hidden = true; }, ms);
+}
+// now = the browser itself says it is offline: no waiting. Otherwise 1.5 s, so a blip never flashes it.
+function netDown(now) {
+  if (parentShell || isDown) return;
+  const go = () => { netTimer = 0; shownDown = true; setNet(true); showNote("Offline · reconnecting…", 0); };
+  if (now) { clearTimeout(netTimer); go(); return; }
+  if (netTimer) return;
+  netTimer = setTimeout(go, 1500);
+}
+function netUp() {
+  clearTimeout(netTimer); netTimer = 0;
+  const was = shownDown; shownDown = false;
+  setNet(false);
+  if (was) showNote("Reconnected", 2500); else if (netEl && !netEl._t) netEl.hidden = true;
+}
 
 // one EventSource for all topics; reopened with the new topic list when it grows
 const handlers = new Map(), reconnects = new Set();
@@ -119,7 +139,7 @@ function connect() {
   source = new EventSource("/k/events?" + qs);
   // after any drop (also when the first try failed) the views catch up
   source.onopen = () => { heard = Date.now(); netUp(); if (opened || lost) reconnects.forEach(f => f()); opened = true; lost = false; };
-  source.onerror = () => { lost = true; netDown(); };
+  source.onerror = () => { lost = true; netDown(!navigator.onLine); };
   source.addEventListener("ping", () => { heard = Date.now(); netUp(); });
   source.onmessage = e => {
     heard = Date.now();
@@ -154,9 +174,13 @@ const revive = () => { if (source) { opened = true; connect(); } };
 const stale = ms => !source || source.readyState === EventSource.CLOSED || Date.now() - heard > ms;
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && stale(25000)) revive(); });
 addEventListener("online", revive);
-addEventListener("offline", netDown);
+addEventListener("offline", () => netDown(true));
 addEventListener("pageshow", e => { if (e.persisted) revive(); });
-setInterval(() => { if (document.visibilityState === "visible" && source && stale(45000)) revive(); }, 5000);
+setInterval(() => {
+  if (document.visibilityState !== "visible" || !source) return;
+  if (!navigator.onLine || stale(30000)) netDown(!navigator.onLine); // the 20 s ping is missing: say so before the reopen at 45 s
+  if (stale(45000)) revive();
+}, 5000);
 
 const loadCss = href => new Promise(ok => {
   const l = document.createElement("link");
@@ -321,6 +345,7 @@ async function boot() {
   const ctx = {
     app: { ...info.app, agentName: info.app.agentName || "Agent" }, user: info.user, plugins: info.plugins, api, upload, on,
     onReconnect, restyle,
+    net: { down: () => isDown, heard: () => heard, onChange: fn => { netHooks.add(fn); return () => netHooks.delete(fn); } },
     // feature switches: Settings > Features (kernel settings item) over the app config; default on
     feature: name => (info.settings?.features?.[name] ?? info.app.features?.[name]) !== false,
     // the app settings changed by hand in Settings: {allowDelete, features}; kept fresh live
