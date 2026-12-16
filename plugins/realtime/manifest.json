@@ -1,0 +1,12 @@
+{
+  "id": "realtime",
+  "name": "Realtime voice",
+  "version": "1.0.0",
+  "contract": 1,
+  "doc": "Push-to-talk realtime voice, a modality of the shared bar in every view: a fast spoken front end (OpenAI Realtime over WebRTC) that chats and clarifies itself and hands every real request to the agent through the conversation the bar talks to, then speaks a short summary of the agent's reply. The API key stays on the server, which only mints short-lived client secrets.",
+  "permissions": { "read": ["thread", "message"], "write": [], "network": ["api.openai.com"] },
+  "commands": [
+    { "name": "realtime", "doc": "Push-to-talk realtime voice that delegates to the agent" }
+  ],
+  "web": { "entry": "web/realtime.js", "styles": ["web/realtime.css"] }
+}

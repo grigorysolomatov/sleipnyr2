@@ -159,6 +159,13 @@ Same unit shape as above with
 and `Environment=SPEAK_VOICE=am_michael` (any Kokoro voice). It listens on
 127.0.0.1:8182, the `talk` plugin's default `speakUrl`.
 
+### Optional: realtime voice (OpenAI Realtime)
+
+Add `OPENAI_API_KEY=<key>` to Sleipnyr's env file and `realtime = { };`
+under plugins. The server mints a two-minute client secret per session;
+the browser connects to OpenAI over WebRTC. Each session's token counts
+and an approximate price are written to the service log.
+
 ## 2. HTTPS on your devices (Tailscale serve)
 
 Browsers only allow the microphone and installing as an app (PWA) over

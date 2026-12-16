@@ -49,6 +49,9 @@ Plugins and their settings (all optional unless marked):
   `agentFiles` {url, keyEnv} for `MEDIA:/path` replies.
 - `next-thread`: none (a fresh thread when one gets stuck).
 - `talk`: `hearUrl`, `speakUrl`, `maxSeconds` (hands-free voice).
+- `realtime`: `model` (default gpt-realtime-2.1-mini), `voice`, `maxSeconds`
+  (session cap, default 900), `instructions` (extra lines), `prices`; env
+  `OPENAI_API_KEY`; feature switch `realtime`.
 - `blackboards`, `columns`: none.
 - `projects`: `list` = [{id, title, doc}] (id lowercase, a-z0-9_-).
 - `people` (person-to-person chat, no agent; `docs/PEERS.md`): `name`

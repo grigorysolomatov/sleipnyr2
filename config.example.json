@@ -24,6 +24,10 @@
       "speakUrl": "http://127.0.0.1:8182/api/speak",
       "maxSeconds": 120
     },
+    "realtime": {
+      "model": "gpt-realtime-2.1-mini",
+      "maxSeconds": 900
+    },
     "blackboards": {},
     "columns": {},
     "games": {},
