@@ -17,6 +17,7 @@
 //       shown() -> whether the view is on screen now (default: always)
 //   bar.focus(id)                     the target the bar talks to
 //   bar.focused()                     its id
+//   bar.pin()                         where a message sent now goes: {target, thread?, label} or null
 //   bar.say(text, isError)            a line above the bar ("" clears)
 //   bar.refresh()                     re-check which targets are shown
 //   bar.onChange(fn)                  fn(focusedId, several) after a focus or
@@ -520,7 +521,7 @@ export function createBar(ctx, app) {
     else if (k === "m") { e.preventDefault(); openText(); }
   });
 
-  return { el: form, offer, focus, focused: () => current, say, refresh: drawTarget, deliver, modality, outbox,
+  return { el: form, offer, focus, focused: () => current, pin: pinNow, say, refresh: drawTarget, deliver, modality, outbox,
     onChange: fn => { changes.add(fn); return () => changes.delete(fn); } };
 }
 

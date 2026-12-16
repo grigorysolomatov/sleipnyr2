@@ -166,6 +166,12 @@ under plugins. The server mints a two-minute client secret per session;
 the browser connects to OpenAI over WebRTC. Each session's token counts
 and an approximate price are written to the service log.
 
+The voice speaks as the agent (`app.agentName`) and hands the user's own
+transcribed words to it. At session start its instructions get the last
+messages of the current conversation, the running Kanban card titles (if
+the kanban proxy is configured) and an optional `preferencesFile`: keep
+that file short and free of secrets, since it is sent to OpenAI.
+
 ## 2. HTTPS on your devices (Tailscale serve)
 
 Browsers only allow the microphone and installing as an app (PWA) over

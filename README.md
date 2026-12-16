@@ -235,8 +235,9 @@ agent's working state a spinner and words, errors a "!" and words).
 - `talk` - hands-free voice turns (end of speech detected in the page,
   fast transcription, reply spoken sentence by sentence via `tools/speak`).
 - `realtime` - push-to-talk realtime voice (OpenAI Realtime over WebRTC):
-  a fast spoken front end that hands real requests to the agent in the
-  current conversation and speaks a summary of its reply. Needs
+  a fast spoken voice of the agent itself: it answers small talk and what
+  the current conversation already says, hands real requests (the user's
+  own words) to the agent in that conversation and speaks the result. Needs
   `OPENAI_API_KEY` in the server environment (never sent to the browser).
 - `blackboards` - pannable, zoomable boards of windows into other views,
   notes and files.

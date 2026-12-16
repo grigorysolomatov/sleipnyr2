@@ -4,10 +4,14 @@
 // and the mic) opens a session; then
 //   - hold the talk button in the bar (or Space) while speaking; release =
 //     end of the turn. Pressing while it speaks cuts it off (barge-in)
-//   - the voice model answers small talk itself; for anything real it calls
-//     ask_agent, which sends the request through the bar (ctx.bar.deliver)
-//     as a message in the conversation the bar talks to, marked "from
-//     realtime voice", and returns "submitted" at once
+//   - the voice speaks as the agent (same name, first person). It answers
+//     small talk itself; for anything real it calls ask_agent, which sends
+//     the user's own words of that turn (input transcription; the model's
+//     wording only when there is no transcript) through the bar
+//     (ctx.bar.deliver) as a message in the conversation the bar talks to,
+//     marked "from realtime voice", and returns "submitted" at once
+//   - at the start the server puts that conversation's last messages into
+//     the voice model's instructions (the page names the thread)
 //   - when the agent's reply is finished it is given to the voice model,
 //     which speaks a short summary; cancel_agent stops a running turn
 //   - X / Esc ends the session; it also ends by itself after maxSeconds
@@ -23,8 +27,10 @@ const MIN_HOLD_MS = 250;  // shorter = a slip, not a turn
 const TAIL_MS = 250;      // audio still in flight when the button comes up
 const MAX_REPLY = 6000;   // characters of the agent's reply given to the voice model
 const ENDED = ["done", "error", "stopped", "cancelled"];
-const NOTE = "[Sent by the realtime voice front end: the user spoke to it and it passed this request on. "
-  + "Your reply is summarised aloud by that voice model: put the answer or outcome first, keep it brief.]";
+const WAIT_TRANSCRIPT_MS = 4000; // how long ask_agent waits for the turn's transcript
+const NOTE = "[Sent by the realtime voice front end: these are the user's own spoken words (a transcript), "
+  + "which the voice handed to you to act on. Your reply is read aloud in your name by that voice: "
+  + "put the answer or outcome first, keep it brief.]";
 const icon = s => { const t = document.createElement("template"); t.innerHTML = s; return t.content.firstChild; };
 const h = (tag, attrs = {}, ...kids) => {
   const el = document.createElement(tag);
@@ -43,6 +49,16 @@ export function forVoice(text, status) {
   if (status === "error") return t ? `failed with this error: ${t.slice(0, 500)}` : "failed (no details)";
   if (status === "stopped" || status === "cancelled") return t ? `was stopped; what it had written so far: ${t.slice(0, MAX_REPLY)}` : "was stopped before it answered";
   return t.length > MAX_REPLY ? t.slice(0, MAX_REPLY) + " [cut]" : t || "(an empty reply)";
+}
+
+/** What goes to the agent: the user's own words when there is a transcript,
+ *  else the voice model's wording; the model's wording stays as agent-only
+ *  context when it differs (it may carry detail from earlier turns). */
+export function handoff(transcript, request) {
+  const words = String(transcript || "").trim(), model = String(request || "").trim();
+  if (!words) return { text: model, exact: false, context: NOTE };
+  const same = words.toLowerCase().replace(/\W+/g, " ").trim() === model.toLowerCase().replace(/\W+/g, " ").trim();
+  return { text: words, exact: true, context: same || !model ? NOTE : `${NOTE}\n[The voice model's reading of the request, which may add detail from earlier in the spoken conversation: ${model}]` };
 }
 
 /** Adds one response.done usage block to a running tally. */
@@ -79,12 +95,13 @@ export function extend(host, ctx) {
   async function start() {
     if (s) return;
     const session = s = { pc: null, dc: null, mic: null, audio: null, held: false, speaking: false, responding: false,
-      waiting: new Map(), inbox: [], usage: { audioIn: 0, audioOut: 0, textIn: 0, textOut: 0, cachedIn: 0 },
+      waiting: new Map(), inbox: [], heard: new Map(), turn: "", used: new Set(), usage: { audioIn: 0, audioOut: 0, textIn: 0, textOut: 0, cachedIn: 0 },
       id: "", cap: 0, wake: null, ac: null, meter: null, pressT: 0, releaseT: 0, ended: null };
     mod.live({ stop: () => stop(), stopTip: "End realtime voice (Esc)", extra: [holdBtn] });
     show("Connecting\u2026");
     try {
-      const tok = await ctx.api(`${API}/session`, { method: "POST" });
+      const pin = ctx.bar.pin?.();
+      const tok = await ctx.api(`${API}/session`, { method: "POST", json: pin?.thread ? { thread: pin.thread } : {} });
       if (s !== session) return;
       session.id = tok.id;
       session.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
@@ -106,7 +123,7 @@ export function extend(host, ctx) {
       meterOn(session.mic, "in");
       session.cap = setTimeout(() => stop(`Realtime voice ended after ${Math.round(tok.maxSeconds / 60)} min (session cap)`), tok.maxSeconds * 1000);
       try { session.wake = await navigator.wakeLock?.request("screen"); } catch { /* fine */ }
-      mark("start", { model: tok.model, target: ctx.bar.focused() });
+      mark("start", { model: tok.model, target: ctx.bar.focused(), thread: pin?.thread || "" });
       idle();
     } catch (e) {
       console.error(e); mark("error", { message: String(e.message || e) });
@@ -195,6 +212,11 @@ export function extend(host, ctx) {
         if (calls.length) runCalls(calls); else flush();
         break;
       }
+      case "input_audio_buffer.committed": s.turn = ev.item_id || ""; mark("committed", { item: ev.item_id }); break;
+      case "conversation.item.input_audio_transcription.completed":
+        s.heard.set(ev.item_id, ev.transcript || ""); mark("heard", { item: ev.item_id, text: ev.transcript }); break;
+      case "conversation.item.input_audio_transcription.failed":
+        s.heard.set(ev.item_id, ""); mark("heard-failed", { item: ev.item_id, message: ev.error?.message }); break;
       case "error": mark("error", { message: ev.error?.message, code: ev.error?.code });
         if (!/no active response|cancel/i.test(ev.error?.message || "")) console.warn("realtime:", ev.error); break;
       default: if (/^(session|input_audio_buffer)\./.test(ev.type)) mark(ev.type);
@@ -204,10 +226,10 @@ export function extend(host, ctx) {
   const since = () => (s?.releaseT ? Math.round(performance.now() - s.releaseT) : null);
 
   async function runCalls(calls) {
-    const session = s;
+    const session = s, item = s.turn; // the user turn these calls answer
     for (const c of calls) {
       let out;
-      try { const args = JSON.parse(c.arguments || "{}"); out = c.name === "ask_agent" ? await ask(c.call_id, String(args.request || "")) : c.name === "cancel_agent" ? await cancel() : { error: "unknown tool" }; }
+      try { const args = JSON.parse(c.arguments || "{}"); out = c.name === "ask_agent" ? await ask(c.call_id, String(args.request || ""), item) : c.name === "cancel_agent" ? await cancel() : { error: "unknown tool" }; }
       catch (e) { out = { error: String(e.message || e) }; }
       mark("tool", { name: c.name, out });
       if (s !== session) return;
@@ -216,20 +238,31 @@ export function extend(host, ctx) {
     sendEv({ type: "response.create" });
   }
 
-  async function ask(callId, request) {
-    if (!request.trim()) return { error: "empty request" };
+  /** The transcript of a user turn, waiting a little for it; "" if none or already sent. */
+  async function heardOf(item) {
+    const session = s;
+    if (!item || session.used.has(item)) return "";
+    for (const t0 = performance.now(); !session.heard.has(item) && performance.now() - t0 < WAIT_TRANSCRIPT_MS && s === session;)
+      await new Promise(ok => setTimeout(ok, 50));
+    const text = session.heard.get(item) || "";
+    if (text) session.used.add(item);
+    return text;
+  }
+  async function ask(callId, request, item) {
+    const got = handoff(await heardOf(item), request);
+    if (!got.text) return { error: "empty request" };
     const sent = performance.now();
-    const out = await ctx.bar.deliver({ text: request, files: [], from: "realtime voice", context: NOTE, clientId: `rt-${callId}` });
+    const out = await ctx.bar.deliver({ text: got.text, files: [], from: "realtime voice", context: got.context, clientId: `rt-${callId}` });
     if (!out?.reply?.id) return { error: "this view does not answer" };
     const w = { reply: out.reply.id, thread: out.user?.data?.thread, user: out.user?.id, sent };
     s.waiting.set(out.reply.id, w);
-    mark("submitted", { reply: w.reply, thread: w.thread, request });
+    mark("submitted", { reply: w.reply, thread: w.thread, request, text: got.text, exact: got.exact });
     if (ENDED.includes(out.reply.data?.status)) arrived(out.reply);
-    return { status: "submitted", note: `${agent} is working on it; the answer will arrive as a message.` };
+    return { status: "submitted", note: "You are working on it; the result will arrive as a system message." };
   }
   async function cancel() {
     const ws = [...(s?.waiting.values() || [])];
-    if (!ws.length) return { status: `nothing of ${agent}'s is running` };
+    if (!ws.length) return { status: "nothing is running" };
     for (const w of ws) await ctx.api(`/p/chat/threads/${encodeURIComponent(w.thread)}/stop`, { json: { message: w.user } }).catch(() => {});
     return { status: "stop requested" };
   }
@@ -237,7 +270,7 @@ export function extend(host, ctx) {
   function arrived(item) {
     const w = s.waiting.get(item.id); s.waiting.delete(item.id);
     mark("agent-reply", { reply: item.id, status: item.data.status, ms: Math.round(performance.now() - w.sent) });
-    s.inbox.push(`${agent} replied (${item.data.status === "done" ? "finished" : item.data.status}). Tell the user the gist briefly. The reply:\n${forVoice(item.data.text, item.data.status)}`);
+    s.inbox.push(`Your work ${item.data.status === "done" ? "finished" : `ended (${item.data.status})`}. Tell the user the gist briefly, in the first person, as your own answer. The result:\n${forVoice(item.data.text, item.data.status)}`);
     flush(); idle();
   }
   // the agent's answers go in when nobody is speaking and no response runs

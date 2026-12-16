@@ -50,8 +50,13 @@ Plugins and their settings (all optional unless marked):
 - `next-thread`: none (a fresh thread when one gets stuck).
 - `talk`: `hearUrl`, `speakUrl`, `maxSeconds` (hands-free voice).
 - `realtime`: `model` (default gpt-realtime-2.1-mini), `voice`, `maxSeconds`
-  (session cap, default 900), `instructions` (extra lines), `prices`; env
-  `OPENAI_API_KEY`; feature switch `realtime`.
+  (session cap, default 900), `style` (how the voice talks), `instructions`
+  (extra lines), `transcribe` (input transcription model, default
+  gpt-4o-mini-transcribe), `preferences` (text) or `preferencesFile` (read at
+  each session start): a SHORT summary of the user's preferences, sent to
+  OpenAI, never a full agent memory; `recentMessages` (default 8),
+  `runningCards` (default true; needs `kanbanUrl` + `keyEnv` like tinder),
+  `prices`; env `OPENAI_API_KEY`; feature switch `realtime`.
 - `blackboards`, `columns`: none.
 - `projects`: `list` = [{id, title, doc}] (id lowercase, a-z0-9_-).
 - `people` (person-to-person chat, no agent; `docs/PEERS.md`): `name`
