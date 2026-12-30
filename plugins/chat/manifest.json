@@ -9,6 +9,7 @@
     "write": ["thread", "message", "file"],
     "network": []
   },
+  "provides": ["notices"],
   "needs": ["agent", "transcribe"],
   "actions": [
     {

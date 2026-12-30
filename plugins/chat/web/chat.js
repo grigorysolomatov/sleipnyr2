@@ -12,6 +12,7 @@
 // TypeScript file elsewhere breaks.
 import { render } from "/web/text.js";
 const OPTS = /\{\{([^{}\n]*\|[^{}\n]*)\}\}/g;
+const WIDGET = /\[\[([a-z][a-z0-9-]*):([A-Za-z0-9_-]{1,80})\]\]/g; // "[[plugin:id]]" in an agent reply: drawn by that plugin (host.widget)
 import { ONE_SENTENCE, runs } from "/web/hcp.js";
 import { BACK_SVG } from "/web/head.js";
 
@@ -474,6 +475,7 @@ export async function mount(root, ctx) {
     syncJump();
     for (const fn of drawHooks) try { fn(st.open); } catch (e) { console.error(e); }
   }
+  const widgets = new Map(); // plugin id -> (id, message) => element, for "[[plugin:id]]" (host.widget)
   const drawHooks = new Set(); // extensions redrawing their part of the log (host.onDraw)
 
   // The step line is rebuilt on every redraw: remember what it showed last and
@@ -530,8 +532,9 @@ export async function mount(root, ctx) {
     // a notice (posted by a local service, e.g. a finished Kanban card) shows its one line; the agent got the full text
     const text = d.notice ? d.notice : d.role === "agent" && live && live.text.length > (d.text || "").length ? live.text : d.text;
     // "{{A|B|C}}" in an agent reply = one-tap answers; tapping one sends it as the user's reply
-    const opts = [];
-    const shown = d.role === "agent" && text ? text.replace(OPTS, (_, o) => { opts.push(o.split("|").map(x => x.trim()).filter(Boolean)); return ""; }) : text;
+    const opts = [], parts = [];
+    const shown = d.role === "agent" && text ? text.replace(OPTS, (_, o) => { opts.push(o.split("|").map(x => x.trim()).filter(Boolean)); return ""; })
+      .replace(WIDGET, (all, name, id) => { if (!ctx.plugins.some(p => p.id === name)) return all; parts.push([name, id]); return ""; }) : text;
     if (text) {
       const box = h("div", { class: "c-text" }, render(shown));
       el.append(box);
@@ -540,6 +543,7 @@ export async function mount(root, ctx) {
       if (f) { try { fadeNew(box, f); } catch { /* fade is cosmetic */ } if (!live && !f.segs.length) st.fades.delete(m.id); }
     }
     if (opts.length && d.status === "done") el.append(optionsEl(m, opts));
+    for (const [name, id] of parts) { try { const w = widgets.get(name)?.(id, m); if (w) el.append(w); } catch (e) { console.error(e); } }
     const working = ["queued", "working", "transcribing"].includes(d.status);
     if (working && ctx.net?.down()) {
       el.append(h("p", { class: "c-working c-offline", role: "status" }, offlineText()));
@@ -1514,6 +1518,7 @@ export async function mount(root, ctx) {
     thread: () => st.threads.find(t => t.id === st.open) || null, // the open thread item
     open: t => { st.threads = [t, ...st.threads.filter(x => x.id !== t.id)]; return openThread(t.id, true); },
     messageEl, // a message item drawn as in the log
+    widget: (name, fn) => { widgets.set(name, fn); drawLog(); drawStrip(); }, // draws "[[name:id]]" of agent replies
     embed, // embed(view, box, {title, from, describe, run, scope?, ownThread?}) -> {send}: the embedded chat in another level
     onDraw: fn => { drawHooks.add(fn); if (st.open) fn(st.open); return () => drawHooks.delete(fn); }, // after each full redraw
   };

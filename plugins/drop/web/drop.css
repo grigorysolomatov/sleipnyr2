@@ -1,0 +1,19 @@
+/* Secure drop: the box inside an agent's message. Theme tokens only. */
+.dr { margin-top: .6rem; padding: .75rem; border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; gap: .6rem; }
+.dr-form { display: flex; flex-direction: column; gap: .6rem; }
+.dr-form[hidden] { display: none; }
+.dr-in {
+  width: 100%; padding: .6rem .7rem; resize: vertical; background: var(--bg); color: var(--text);
+  border: 1px solid var(--line); border-radius: var(--radius); font: inherit; -webkit-text-security: disc;
+}
+.dr-in:focus { outline: none; border-color: var(--text); }
+.dr-in.dr-plain { -webkit-text-security: none; }
+.dr-row { display: flex; gap: .4rem; }
+.dr-row .c-btn { min-height: 2.6rem; padding: 0 .9rem; color: var(--text); }
+.dr-row .dr-send { margin-left: auto; }
+.dr-row .dr-send:disabled { opacity: .45; }
+.dr-files { list-style: none; margin: 0; padding: 0; }
+.dr-files:empty { display: none; }
+.dr-files li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.dr-files span { overflow-wrap: anywhere; }
+.dr-note { margin: 0; color: var(--text-muted); font-size: .85em; }

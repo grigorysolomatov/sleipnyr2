@@ -821,7 +821,7 @@ export function replyNote(t: Item<Thread>, text: string, files: number, agent: s
   const url = !view ? `/i/${encodeURIComponent(t.id)}`
     : !pl ? "/" : pl.level === "picker" ? "/m" : `/m/${encodeURIComponent(pl.level)}${pl.sub ? "/" + encodeURIComponent(pl.sub) : ""}`;
   const title = ((view ? pl?.name : "") || t.data.title || agent).slice(0, 120);
-  const plain = text.replace(/```[\s\S]*?```/g, " ").replace(/^@\S.*$/gm, "").replace(/^MEDIA:\S+$/gm, "").replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim();
+  const plain = text.replace(/```[\s\S]*?```/g, " ").replace(/^@\S.*$/gm, "").replace(/^MEDIA:\S+$/gm, "").replace(/\[\[[a-z][a-z0-9-]*:[\w-]+\]\]/g, "").replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim();
   const body = plain ? (plain.length > 180 ? plain.slice(0, 179) + "\u2026" : plain)
     : files ? `${agent} sent ${files === 1 ? "a file" : files + " files"}` : `${agent} replied`;
   return { tag: `thread:${t.id}`, title, body, url };
@@ -830,7 +830,7 @@ export function replyNote(t: Item<Thread>, text: string, files: number, agent: s
 class HttpError extends Error { constructor(readonly status: number, message: string) { super(message); } }
 
 const plugin: ServerPlugin = {
-  start(k) { chat = new Chat(k); chat.watchCalls(); chat.resumeAll(); try { chat.watchTopics(); } catch (e) { k.log("topics:", e); } },
+  start(k) { chat = new Chat(k); k.services.provide("notices", { notify: chat.notify.bind(chat) }); chat.watchCalls(); chat.resumeAll(); try { chat.watchTopics(); } catch (e) { k.log("topics:", e); } },
   routes(): Record<string, (req: Request, p: Record<string, string>) => Response | Promise<Response>> {
     const c = () => chat!;
     return {

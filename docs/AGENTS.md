@@ -47,6 +47,12 @@ Plugins and their settings (all optional unless marked):
 - `chat` (needs agent + transcribe): `agent` = the agent id to talk to;
   `apiUrl` (how the agent reaches this app, used in prompts);
   `agentFiles` {url, keyEnv} for `MEDIA:/path` replies.
+- `drop` (secure drop; needs chat): `keyEnv` (SLEIPNYR2_MCP_KEY). To get a
+  password, key or private file from the user, run `tools/drop/drop.py ask
+  <thread id> "<what>"` and put the marker it prints in the reply: a box
+  appears there. When it is filled in, a notice starts your next turn; then
+  `drop.py take <id> --to <file>`. Contents are kept in memory only, can be
+  taken once, and must never be printed.
 - `next-thread`: none (a fresh thread when one gets stuck).
 - `talk`: `hearUrl`, `speakUrl`, `maxSeconds` (hands-free voice).
 - `realtime`: `model` (default gpt-realtime-2.1-mini), `voice`, `maxSeconds`

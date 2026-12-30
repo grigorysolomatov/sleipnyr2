@@ -29,8 +29,9 @@ try {
         await p.goto(`${url}/i/${encodeURIComponent(thread)}`);
         await p.waitFor(`document.querySelectorAll(".c-log .c-msg").length > 0`);
         const shown = await p.eval<number>(`document.querySelectorAll(".c-log .c-msg").length`);
-        const visible = await p.eval<boolean>(`!!document.querySelector(".c-log .c-msg")?.getClientRects().length`);
-        if (!visible) throw new Error("messages are in the page but not visible");
+        // a live event can draw a message while the app is still starting, before its view is unhidden
+        await p.waitFor(`document.querySelector(".c-log .c-msg")?.getClientRects().length`)
+          .catch(() => { throw new Error("messages are in the page but not visible"); });
         console.log(`${name}: thread ${thread} shows ${shown} of ${count} messages`);
       } else if (threads.length) throw new Error("no thread with messages to open");
       await Bun.sleep(500); // late errors (timers, event stream)

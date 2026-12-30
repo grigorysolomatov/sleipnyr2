@@ -1,0 +1,10 @@
+{
+  "id": "drop",
+  "name": "Secure drop",
+  "version": "1.0.0",
+  "contract": 1,
+  "doc": "A box in the chat for passwords, keys and private files. The contents stay out of the chat, the database and the logs: held in memory until the agent takes them once.",
+  "permissions": { "read": ["drop", "thread"], "write": ["drop"], "network": [] },
+  "needs": ["notices"],
+  "web": { "entry": "web/drop.js", "styles": ["web/drop.css"] }
+}

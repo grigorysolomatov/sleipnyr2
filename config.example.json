@@ -19,6 +19,7 @@
       "agentFiles": { "url": "http://127.0.0.1:9122", "keyEnv": "AGENT_FILES_KEY" }
     },
     "next-thread": {},
+    "drop": {},
     "talk": {
       "hearUrl": "http://127.0.0.1:8181/api/transcribe?fast=1",
       "speakUrl": "http://127.0.0.1:8182/api/speak",
